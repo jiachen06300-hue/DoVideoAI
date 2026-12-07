@@ -34,3 +34,17 @@ test('raw HTML links and inline code are not given nested timestamp anchors', ()
   assert.equal((html.match(/#video-t=/g) || []).length, 1)
   assert.match(html, /#video-t=3/)
 })
+
+test('时间区间的两端分别跳转，支持长视频和不同的连接符', () => {
+  const html = render('[01:20–02:05] [1:00:00 - 1:01:00] [05:01—05:02]')
+  assert.deepEqual(
+    [...html.matchAll(/#video-t=(\d+)/g)].map((m) => Number(m[1])),
+    [80, 125, 3600, 3660, 301, 302],
+  )
+})
+
+test('倒序、无效区间和代码内的区间保留原文', () => {
+  const html = render('[02:05–01:20] [01:00–02:99] `[00:01-00:06]`')
+  assert.doesNotMatch(html, /#video-t=/)
+  assert.match(html, /02:05–01:20/)
+})

@@ -1,3 +1,21 @@
+function timestampSeconds(label) {
+  const values = label.split(':').map(Number)
+  if (values.at(-1) >= 60 || (values.length === 3 && values[1] >= 60)) return null
+  const seconds = values.reduce((total, value) => total * 60 + value, 0)
+  return Number.isSafeInteger(seconds) ? seconds : null
+}
+
+function timestampLink(label, seconds) {
+  return {
+    type: 'link',
+    raw: label,
+    href: `#video-t=${seconds}`,
+    title: null,
+    text: label,
+    tokens: [{ type: 'text', raw: label, text: label }],
+  }
+}
+
 /** Only transform prose tokens; code and existing links must retain their original meaning. */
 export function linkTimestampTokens(tokens) {
   let literalDepth = 0
@@ -15,21 +33,21 @@ export function linkTimestampTokens(tokens) {
     else if (token.type === 'text' && !token.escaped) {
       const parts = []
       let cursor = 0
-      for (const match of token.text.matchAll(/\[(\d+:\d{2}(?::\d{2})?)\]/g)) {
-        const values = match[1].split(':').map(Number)
-        if (values.at(-1) >= 60 || (values.length === 3 && values[1] >= 60)) continue
-        const seconds = values.reduce((total, value) => total * 60 + value, 0)
-        if (!Number.isSafeInteger(seconds)) continue
+      const timestamps = /\[(\d+:\d{2}(?::\d{2})?)(?:(\s*[-–—]\s*)(\d+:\d{2}(?::\d{2})?))?\]/g
+      for (const match of token.text.matchAll(timestamps)) {
+        const [, startLabel, separator, endLabel] = match
+        const start = timestampSeconds(startLabel)
+        const end = endLabel ? timestampSeconds(endLabel) : null
+        if (start === null || (endLabel && (end === null || end < start))) continue
         if (match.index > cursor)
           parts.push({ ...token, text: token.text.slice(cursor, match.index) })
-        parts.push({
-          type: 'link',
-          raw: match[0],
-          href: `#video-t=${seconds}`,
-          title: null,
-          text: match[1],
-          tokens: [{ type: 'text', raw: match[1], text: match[1] }],
-        })
+        parts.push(timestampLink(startLabel, start))
+        if (endLabel) {
+          parts.push(
+            { type: 'text', raw: separator, text: separator },
+            timestampLink(endLabel, end),
+          )
+        }
         cursor = match.index + match[0].length
       }
       if (parts.length) {
